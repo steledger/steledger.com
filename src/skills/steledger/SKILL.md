@@ -60,7 +60,7 @@ record's name, and look the transaction up in a block explorer.
 - Check `expired` and `expires_in` (in blocks). A lapsed name can be registered
   by someone else. Terms default to about five years; writing again extends them.
 - Records are public and permanent for their term. Never put secrets or content
-  on-chain — only hashes and small metadata (the whole value under 20 KiB).
+  on-chain — only hashes and small metadata (up to 3 KiB per record).
 
 ## Transfer — only when you mean it
 
