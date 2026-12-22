@@ -60,7 +60,7 @@ docker volume create emercoin-data
 docker run -d --name emercoin --restart unless-stopped \
   -v emercoin-data:/srv/emercoind \
   -v ~/emercoin/emercoin.conf:/srv/emercoind/emercoin.conf:ro \
-  emercoin/core:0.8.5
+  emercoin/core:0.8.8
 
 alias emc='docker exec emercoin emercoin-cli -datadir=/srv/emercoind'
 ```

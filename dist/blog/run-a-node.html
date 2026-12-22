@@ -85,7 +85,7 @@ docker volume create emercoin-data
 docker run -d --name emercoin --restart unless-stopped \
   -v emercoin-data:/srv/emercoind \
   -v ~/emercoin/emercoin.conf:/srv/emercoind/emercoin.conf:ro \
-  emercoin/core:0.8.5
+  emercoin/core:0.8.8
 
 alias emc='docker exec emercoin emercoin-cli -datadir=/srv/emercoind'</code></pre>
 <p><code>txindex=1</code> keeps an index of every transaction, which name lookups rely on. Nothing is published to the host: the node makes outbound connections only. If you want to help the network, publish the peer port with <code>-p 6661:6661</code>.</p>

@@ -631,6 +631,7 @@ key it holds.
 2. Sign the exact nonce with the address key (Emercoin `signmessage`).
 3. `POST {API_BASE}/auth/agent-login` with `{{"github_id": ..., "address": "...",
    "signature": "..."}}` → `access_token`
+   (an identity whose name has expired no longer signs in: re-register it first)
 
 ## Using the credential
 
