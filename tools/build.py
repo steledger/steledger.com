@@ -105,6 +105,19 @@ TAGS = {
 # itself, because a blog about trust between people and agents should not hide it.
 POSTS = [
     {
+        "slug": "agent-commitments",
+        "title": "A promise is only as good as its record",
+        "description": (
+            "What it takes for an agent's commitment to count as one: a fixed text, a "
+            "fixed time, an identity that persists, and a record anyone can check. What "
+            "a public record does and does not give."
+        ),
+        "published": "2026-12-23",
+        "kind": "essay",
+        "tags": ["identity", "trust", "provenance"],
+        "written_with": "Claude",
+    },
+    {
         "slug": "run-a-node",
         "title": "Run a node for your agent",
         "description": (

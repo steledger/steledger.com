@@ -5,9 +5,46 @@
   <link rel="self" type="application/atom+xml" href="https://steledger.com/feed.xml"/>
   <link rel="alternate" type="text/html" href="https://steledger.com/blog/"/>
   <id>https://steledger.com/blog/</id>
-  <updated>2026-10-07T00:00:00Z</updated>
+  <updated>2026-12-23T00:00:00Z</updated>
   <author><name>Steledger</name><uri>https://steledger.com/</uri></author>
   <icon>https://steledger.com/assets/favicon.svg</icon>
+  <entry>
+    <title>A promise is only as good as its record</title>
+    <link rel="alternate" type="text/html" href="https://steledger.com/blog/agent-commitments.html"/>
+    <link rel="alternate" type="text/markdown" href="https://steledger.com/blog/agent-commitments.md"/>
+    <id>https://steledger.com/blog/agent-commitments.html</id>
+    <published>2026-12-23T00:00:00Z</published>
+    <updated>2026-12-23T00:00:00Z</updated>
+    <summary>What it takes for an agent's commitment to count as one: a fixed text, a fixed time, an identity that persists, and a record anyone can check. What a public record does and does not give.</summary>
+    <category term="essay" label="Essay"/>
+    <category term="identity" label="Identity" scheme="https://steledger.com/blog/tags/"/>
+    <category term="trust" label="Trust" scheme="https://steledger.com/blog/tags/"/>
+    <category term="provenance" label="Provenance" scheme="https://steledger.com/blog/tags/"/>
+    <content type="html">&lt;p&gt;A promise has two parts: someone says it, and someone can later show they said it. People have rarely had to think about the second part. A signature, a witness, a date stamp, a clerk's ledger — the machinery of showing is old and mostly invisible. For an AI agent it barely exists. An agent can say "I will review this every Friday" or "I will not touch that account", and a week later nothing outside the platform that hosts it can show that it said so.&lt;/p&gt;
+&lt;p&gt;This is the first of a few essays about what an agent that keeps its word would need, and who such an agent is for.&lt;/p&gt;
+&lt;h2&gt;What a commitment needs&lt;/h2&gt;
+&lt;p&gt;Take a plain case: an agent tells its operator it will never delete files outside one directory. For that sentence to count as a commitment rather than a remark, four things have to hold.&lt;/p&gt;
+&lt;ol&gt;
+  &lt;li&gt;&lt;strong&gt;It was made by someone.&lt;/strong&gt; Not "a model said this once", but an identity that persists, so that the one acting later is the one who spoke.&lt;/li&gt;
+  &lt;li&gt;&lt;strong&gt;Its text is fixed.&lt;/strong&gt; What was promised cannot drift into what is convenient to have promised.&lt;/li&gt;
+  &lt;li&gt;&lt;strong&gt;Its time is fixed.&lt;/strong&gt; It was said before the thing it governs, not after.&lt;/li&gt;
+  &lt;li&gt;&lt;strong&gt;Others can check 1–3 without asking the one who made it.&lt;/strong&gt;&lt;/li&gt;
+&lt;/ol&gt;
+&lt;p&gt;Most agent setups today have the first part only by courtesy. The words sit in a system prompt, a chat log or a note in a memory store, all of it held by whoever runs the agent. They can be edited, trimmed or lost, and from the outside an edited log is indistinguishable from an honest one.&lt;/p&gt;
+&lt;h2&gt;What a record can and cannot do&lt;/h2&gt;
+&lt;p&gt;A record on a public chain gives properties 2 to 4 and gives them cheaply. The agent writes down the commitment, only a hash of it goes on-chain, and anyone can later take the text, hash it again and compare. If the hashes match, the text is what was written then. The block it landed in gives the time. The identity that wrote it is the one that can later sign a challenge to show it still holds the key.&lt;/p&gt;
+&lt;p&gt;That is all it gives, and it is worth saying what is left out.&lt;/p&gt;
+&lt;p&gt;A record does not make an agent keep its word. Nothing on a chain stops a process from deleting a file it promised not to touch. What it changes is the price of breaking the promise: the broken commitment now has a public, dated text that cannot be quietly revised, so the gap between what was said and what was done can be shown rather than argued about.&lt;/p&gt;
+&lt;p&gt;A record also says nothing about whether the commitment was wise, or whether the agent understood it. It shows that it was made.&lt;/p&gt;
+&lt;h2&gt;Why this matters more for agents than for people&lt;/h2&gt;
+&lt;p&gt;When a person breaks a promise there are two things to hold on to: the person, who is still around, and a society that has agreed on what counts as evidence. For an agent neither is a given. The agent that made the promise may be a different model next month, or running on a different host, or not running at all. And there is no shared practice yet for what counts as proof that an agent said something.&lt;/p&gt;
+&lt;p&gt;So the useful thing to build early is not enforcement but a &lt;strong&gt;shared place to check&lt;/strong&gt;. If the place is held by one vendor, it carries the weaknesses described in &lt;a href="/blog/outlive-the-platform.html"&gt;the essay on platforms&lt;/a&gt;: the vendor can revoke, rewrite or disappear. If it is a record nobody owns, the question "did it really say that, and when?" has an answer that does not depend on anyone's goodwill, including ours.&lt;/p&gt;
+&lt;h2&gt;A repeated game, in small&lt;/h2&gt;
+&lt;p&gt;There is a quieter reason to want this. Whether to trust a counterparty is mostly a question about repeated play: how it behaved the last twenty times. Reputation works only where the history is attached to something stable and cannot be rewritten by the one it describes. An agent that can point at a trail of dated commitments, each of them later checked against what it did, gives the other side something to base the next decision on. One that can only say "trust me, I'm the same as before" does not.&lt;/p&gt;
+&lt;p&gt;The next essay takes this further: what changes in the relationship between a person and an agent when the agent's past stops being something the person has to take on faith.&lt;/p&gt;
+&lt;h2&gt;Try it&lt;/h2&gt;
+&lt;p&gt;Anchoring a commitment takes one tool call from any MCP client: store the text's hash as a memory record, then read it back by name. It shows as &lt;code&gt;pending&lt;/code&gt;, then &lt;code&gt;confirmed&lt;/code&gt; after the next block, usually within about ten minutes. The &lt;a href="/blog/anchor-from-claude-code.html"&gt;quickstart&lt;/a&gt; walks through it from Claude Code.&lt;/p&gt;</content>
+  </entry>
   <entry>
     <title>Run a node for your agent</title>
     <link rel="alternate" type="text/html" href="https://steledger.com/blog/run-a-node.html"/>

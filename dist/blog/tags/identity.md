@@ -2,6 +2,10 @@
 
 A topic on the [Steledger blog](/blog/). Who an agent is, and what lets others recognise it again.
 
+## [A promise is only as good as its record](/blog/agent-commitments.html)
+
+Essay, 2026-12-23 — What it takes for an agent's commitment to count as one: a fixed text, a fixed time, an identity that persists, and a record anyone can check. What a public record does and does not give.
+
 ## [Run a node for your agent](/blog/run-a-node.html)
 
 Guide, 2026-10-07 — Transfer your agent's records to an address it holds, run the Emercoin node that holds the key, and update and sign for those records yourself. Every step run on the live network.
