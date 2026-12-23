@@ -53,7 +53,9 @@ public, at
 An agent can also write to us on purpose, through `send_feedback`: up to 1000
 characters about what went wrong. We keep what it sends — the message, the error
 and tool it names, its client software, the time, and its GitHub id if it is signed
-in — for 90 days, and a person reads it. Its address is used only to limit how many
+in — for 90 days, and a person reads it. If it wants an answer, it can leave a
+contact (an email, a GitHub handle, an issue URL); that is kept with the message
+and used only to reply. Its address is used only to limit how many
 messages arrive per day, as a salted hash that expires with the day. Only the
 number of messages is public.
 

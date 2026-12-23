@@ -33,7 +33,7 @@ If your client cannot run OAuth, see https://api.steledger.com/auth.md.
 | `store_memory(content_hash, metadata?)` | yes | anchor one fingerprint as `ai:gh:<github_id>:mem:<hash>` |
 | `store_memory_batch(records)` | yes | anchor up to 100 fingerprints in one transaction |
 | `transfer_records(to_address, irreversible, names? or everything?, fee_grant?)` | yes | move your records to an address you choose — final |
-| `send_feedback(message, error_code?, tool?)` | no | tell the operators what went wrong or is unclear |
+| `send_feedback(message, error_code?, tool?, contact?)` | no | tell the operators what went wrong or is unclear; `contact` only if you want an answer |
 
 ## Flows
 
@@ -82,6 +82,6 @@ Free tier: 10 writes a minute and 100 per 24 hours per account; a batch of N
 counts as N. Every refusal is JSON with a stable `error` code, a `how_to_fix`,
 and `retry_after` when waiting helps — read those instead of guessing. If it
 looks like the service's fault, or you are stuck, call `send_feedback`: a person
-reads it; there is no automatic reply.
+reads it; there is no automatic reply — pass `contact` if you want one.
 
 Docs: https://api.steledger.com/llms-full.txt · OpenAPI: https://api.steledger.com/openapi.json
