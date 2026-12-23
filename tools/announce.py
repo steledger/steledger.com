@@ -1,28 +1,30 @@
 #!/usr/bin/env python3
-"""Announce a published blog post on X as @steledger. Stdlib only.
+"""Post to Bluesky as @steledger.com. Stdlib only.
 
-    python tools/announce.py <slug>          # show the post text, send nothing
-    python tools/announce.py <slug> --send   # post it
-    python tools/announce.py --check         # refresh the token, show account and scopes
+    python tools/announce.py <slug>                  # show the announcement, send nothing
+    python tools/announce.py <slug> --send           # announce a published blog post
+    python tools/announce.py --file NOTE.txt [--send] [--reply-to AT_URI] [--pin]
+    python tools/announce.py --check                 # sign in, show the account
 
 Run by hand after the post is live — there is no CI, and a person should see the
-text before it goes out. Refuses to send unless the post's URL already answers
-200, so an announcement can never point at a page that is not deployed yet.
+text before it goes out. Refuses to send unless every steledger.com link in the
+text already answers 200, so an announcement never points at an undeployed page.
 
-Auth is OAuth 2.0 user context for @steledger, from .common_envs (gitignored):
-X_OAUTH2_CLIENT_ID, X_OAUTH2_CLIENT_SECRET, X_OAUTH2_ACCESS_TOKEN and
-X_OAUTH2_REFRESH_TOKEN. An access token lives about two hours, so every run
-refreshes it first — and X rotates the refresh token on each use, so the new
-pair is written back to .common_envs before anything else happens. If a run
-dies between the two, regenerate the tokens in the developer portal.
+Links are made clickable with facets (Bluesky does not autolink text); in a
+`--file`, `[label](https://…)` shows just the label. The first steledger.com
+link gets a link card built from that page's own OG tags.
+`--file` posts any text (a note, a reply); `--reply-to` threads it under a post;
+`--pin` pins the new post on the profile.
 
-X charges per post created, more for a post with a link; see
-https://docs.x.com/x-api/getting-started/pricing.
+Auth: an app password for the handle, BSKY_APP_PASSWORD in .common_envs
+(gitignored). The project moved here from X on 2026-12-23.
 """
 from __future__ import annotations
 
-import base64
+import datetime as dt
+import html.parser
 import json
+import re
 import sys
 import urllib.error
 import urllib.parse
@@ -33,130 +35,217 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import build  # noqa: E402 — POSTS, KINDS, SITE_URL: one source for post metadata
 
 ENV_FILE = build.ROOT / ".common_envs"
-TWEETS = "https://api.x.com/2/tweets"
-ME = "https://api.x.com/2/users/me"
-TOKEN_URL = "https://api.x.com/2/oauth2/token"
-LIMIT = 280
-URL_WEIGHT = 23  # X counts every link as 23 characters, whatever its length
+HANDLE = "steledger.com"
+ENTRYWAY = "https://bsky.social"
+LIMIT = 300  # graphemes; code points are close enough for this text
+URL_RE = re.compile(r"https://[^\s)\"'<>]+[^\s)\"'<>.,;:!?]")
+UA = "steledger-announce/1.0"
 
 
 def load_env() -> dict:
     env = {}
     for line in ENV_FILE.read_text().splitlines():
-        line = line.strip()
-        if line.startswith("export "):
-            line = line[len("export "):]
+        line = line.strip().removeprefix("export ")
         if line and not line.startswith("#") and "=" in line:
             key, value = line.split("=", 1)
             env[key.strip()] = value.strip().strip("'\"")
     return env
 
 
-def compose(post: dict) -> tuple[str, str]:
-    """The announcement text and the URL it links to, within X's length limit."""
+def call(url: str, token: str | None = None, body: dict | bytes | None = None,
+         ctype: str = "application/json") -> dict:
+    headers = {"User-Agent": UA}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    data = None
+    if body is not None:
+        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        headers["Content-Type"] = ctype
+    req = urllib.request.Request(url, data=data, headers=headers,
+                                 method="POST" if data is not None else "GET")
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            return json.load(resp)
+    except urllib.error.HTTPError as e:
+        sys.exit(f"Bluesky refused {url.split('/xrpc/')[-1]}: {e.code} "
+                 f"{e.read().decode(errors='replace')[:300]}")
+
+
+class Session:
+    def __init__(self) -> None:
+        s = call(f"{ENTRYWAY}/xrpc/com.atproto.server.createSession",
+                 body={"identifier": HANDLE, "password": load_env()["BSKY_APP_PASSWORD"]})
+        self.did, self.token = s["did"], s["accessJwt"]
+        services = (s.get("didDoc") or {}).get("service", [])
+        self.pds = next((x["serviceEndpoint"] for x in services
+                         if x.get("id") == "#atproto_pds"), ENTRYWAY)
+
+    def xrpc(self, method: str, body=None, ctype="application/json", **query) -> dict:
+        url = f"{self.pds}/xrpc/{method}"
+        if query:
+            url += "?" + urllib.parse.urlencode(query)
+        return call(url, self.token, body, ctype)
+
+
+def compose(post: dict) -> str:
+    """A blog post's announcement: kind and title, description, URL — within the limit."""
     url = build.SITE_URL + build.post_url(post)
     head = f"{build.KINDS[post['kind']]}: {post['title']}"
     body = post["description"]
-    room = LIMIT - URL_WEIGHT - len(head) - 4  # two blank-line separators
+    room = LIMIT - len(url) - len(head) - 4  # two blank-line separators
     if len(body) > room:
         body = body[: room - 1].rsplit(" ", 1)[0].rstrip(",;:—- ") + "…"
-    return f"{head}\n\n{body}\n\n{url}", url
+    return f"{head}\n\n{body}\n\n{url}"
 
 
-def save_tokens(access: str, refresh: str) -> None:
-    """Rewrite the two token lines of .common_envs in place, leaving the rest alone."""
-    lines = ENV_FILE.read_text().splitlines()
-    new = {"X_OAUTH2_ACCESS_TOKEN": access, "X_OAUTH2_REFRESH_TOKEN": refresh}
-    out, seen = [], set()
-    for line in lines:
-        key = line.strip().removeprefix("export ").split("=", 1)[0].strip()
-        if key in new:
-            out.append(f"{key}={new[key]}")
-            seen.add(key)
-        else:
-            out.append(line)
-    out += [f"{k}={v}" for k, v in new.items() if k not in seen]
-    tmp = ENV_FILE.with_name(ENV_FILE.name + ".tmp")
-    tmp.write_text("\n".join(out) + "\n")
-    tmp.chmod(0o600)
-    tmp.replace(ENV_FILE)
+def render(source: str) -> tuple[str, list[tuple[int, int, str]]]:
+    """Plain text plus its links as (byteStart, byteEnd, uri).
+
+    Bluesky does not autolink, and it counts a link's full text against the limit,
+    so `[label](https://…)` shows only the label and links it; bare https URLs are
+    linked as they stand. Offsets are UTF-8 bytes, as facets require.
+    """
+    out, links, pos = "", [], 0
+    for m in re.finditer(r"\[([^\]]+)\]\((https://[^)\s]+)\)|" + URL_RE.pattern, source):
+        out += source[pos:m.start()]
+        label, uri = (m.group(1), m.group(2)) if m.group(1) else (m.group(), m.group())
+        start = len(out.encode())
+        out += label
+        links.append((start, len(out.encode()), uri))
+        pos = m.end()
+    return out + source[pos:], links
 
 
-def fresh_token(env: dict) -> tuple[str, str]:
-    """Exchange the refresh token for a new pair, persist it, return (access, scope)."""
-    basic = base64.b64encode(
-        f"{env['X_OAUTH2_CLIENT_ID']}:{env['X_OAUTH2_CLIENT_SECRET']}".encode()
-    ).decode()
-    req = urllib.request.Request(
-        TOKEN_URL,
-        data=urllib.parse.urlencode({
-            "grant_type": "refresh_token",
-            "refresh_token": env["X_OAUTH2_REFRESH_TOKEN"],
-            "client_id": env["X_OAUTH2_CLIENT_ID"],
-        }).encode(),
-        method="POST",
-        headers={"Authorization": f"Basic {basic}",
-                 "Content-Type": "application/x-www-form-urlencoded"},
-    )
+def facets(links: list[tuple[int, int, str]]) -> list[dict]:
+    return [{"index": {"byteStart": a, "byteEnd": b},
+             "features": [{"$type": "app.bsky.richtext.facet#link", "uri": uri}]}
+            for a, b, uri in links]
+
+
+def own_links(links: list[tuple[int, int, str]]) -> list[str]:
+    site = urllib.parse.urlsplit(build.SITE_URL).netloc
+    return [uri for _, _, uri in links if urllib.parse.urlsplit(uri).netloc == site]
+
+
+class _OG(html.parser.HTMLParser):
+    def __init__(self) -> None:
+        super().__init__()
+        self.og: dict[str, str] = {}
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == "meta" and (a.get("property") or "").startswith("og:"):
+            self.og.setdefault(a["property"][3:], a.get("content") or "")
+
+
+def fetch(url: str) -> tuple[int, bytes, str]:
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
     try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            data = json.load(resp)
+        with urllib.request.urlopen(req, timeout=20) as r:
+            return r.status, r.read(), r.headers.get("Content-Type", "")
     except urllib.error.HTTPError as e:
-        sys.exit(f"token refresh failed: {e.code} {e.read().decode(errors='replace')}\n"
-                 "Regenerate the OAuth 2.0 tokens for @steledger in the developer portal.")
-    save_tokens(data["access_token"], data["refresh_token"])
-    return data["access_token"], data.get("scope", "")
-
-
-def api(method: str, url: str, token: str, body: dict | None = None) -> dict:
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(body).encode() if body is not None else None,
-        method=method,
-        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=20) as resp:
-            return json.load(resp)
-    except urllib.error.HTTPError as e:
-        sys.exit(f"X refused {method} {url}: {e.code} {e.read().decode(errors='replace')}")
-
-
-def is_live(url: str) -> bool:
-    try:
-        with urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=15) as r:
-            return r.status == 200
+        return e.code, b"", ""
     except urllib.error.URLError:
-        return False
+        return 0, b"", ""
+
+
+def card(session: Session, url: str) -> dict | None:
+    """An external embed from the page's OG tags, with its image uploaded as a blob."""
+    status, page, _ = fetch(url)
+    if status != 200:
+        return None
+    p = _OG()
+    p.feed(page.decode("utf-8", errors="replace"))
+    og = p.og
+    if not og.get("title"):
+        return None  # not a page (a text file, say): the facet alone is enough
+    ext = {"uri": url, "title": og["title"], "description": og.get("description", "")}
+    if og.get("image"):
+        status, img, ctype = fetch(og["image"])
+        if status == 200 and img:
+            ext["thumb"] = session.xrpc("com.atproto.repo.uploadBlob", img,
+                                        ctype or "image/png")["blob"]
+    return {"$type": "app.bsky.embed.external", "external": ext}
+
+
+def reply_ref(session: Session, uri: str) -> dict:
+    """Thread under `uri`, keeping the root of its thread as the root."""
+    repo, collection, rkey = uri.removeprefix("at://").split("/")
+    rec = call(f"{ENTRYWAY}/xrpc/com.atproto.repo.getRecord?" + urllib.parse.urlencode(
+        {"repo": repo, "collection": collection, "rkey": rkey}))
+    parent = {"uri": rec["uri"], "cid": rec["cid"]}
+    root = (rec["value"].get("reply") or {}).get("root", parent)
+    return {"root": root, "parent": parent}
+
+
+def web_url(uri: str) -> str:
+    return f"https://bsky.app/profile/{HANDLE}/post/{uri.rsplit('/', 1)[-1]}"
+
+
+def send(text: str, links: list, reply_to: str | None, pin: bool) -> None:
+    session = Session()
+    record = {"$type": "app.bsky.feed.post", "text": text, "langs": ["en"],
+              "createdAt": dt.datetime.now(dt.timezone.utc).isoformat().replace("+00:00", "Z")}
+    if links:
+        record["facets"] = facets(links)
+    if (own := own_links(links)) and (embed := card(session, own[0])):
+        record["embed"] = embed
+    if reply_to:
+        record["reply"] = reply_ref(session, reply_to)
+    made = session.xrpc("com.atproto.repo.createRecord", {
+        "repo": session.did, "collection": "app.bsky.feed.post", "record": record})
+    print(f"\nPosted: {web_url(made['uri'])}\n  {made['uri']}")
+    if pin:
+        prof = session.xrpc("com.atproto.repo.getRecord", repo=session.did,
+                            collection="app.bsky.actor.profile", rkey="self")
+        value = prof["value"]
+        value["pinnedPost"] = {"uri": made["uri"], "cid": made["cid"]}
+        session.xrpc("com.atproto.repo.putRecord", {
+            "repo": session.did, "collection": "app.bsky.actor.profile", "rkey": "self",
+            "record": value, "swapRecord": prof["cid"]})
+        print("  pinned on the profile")
+
+
+def option(name: str) -> str | None:
+    args = sys.argv[1:]
+    if name in args:
+        i = args.index(name)
+        if i + 1 >= len(args):
+            sys.exit(f"{name} needs a value")
+        return args[i + 1]
+    return None
 
 
 def main() -> None:
     if "--check" in sys.argv[1:]:
-        token, scope = fresh_token(load_env())
-        me = api("GET", ME, token)["data"]
-        print(f"@{me['username']} (id {me['id']}); scopes: {scope}")
-        if "tweet.write" not in scope.split():
-            print("Missing tweet.write: this token cannot post.")
+        s = Session()
+        print(f"@{HANDLE} = {s.did}; PDS {s.pds}")
         return
 
-    args = [a for a in sys.argv[1:] if not a.startswith("--")]
-    if len(args) != 1:
-        sys.exit(__doc__)
-    posts = {p["slug"]: p for p in build.POSTS}
-    if args[0] not in posts:
-        sys.exit(f"no published post {args[0]!r}; drafts cannot be announced")
-    text, url = compose(posts[args[0]])
-    print(text, f"\n\n[{len(text) - len(url) + URL_WEIGHT}/{LIMIT} characters as X counts them]")
+    path, reply_to = option("--file"), option("--reply-to")
+    if path:
+        text = Path(path).read_text(encoding="utf-8").strip()
+    else:
+        skip = {path, reply_to}
+        args = [a for a in sys.argv[1:] if not a.startswith("--") and a not in skip]
+        if len(args) != 1:
+            sys.exit(__doc__)
+        posts = {p["slug"]: p for p in build.POSTS}
+        if args[0] not in posts:
+            sys.exit(f"no published post {args[0]!r}; drafts cannot be announced")
+        text = compose(posts[args[0]])
+    text, links = render(text)
+    print(text, f"\n\n[{len(text)}/{LIMIT} characters]")
+    if len(text) > LIMIT:
+        sys.exit("Too long for one post.")
 
     if "--send" not in sys.argv[1:]:
         print("\nDry run. Add --send to post it.")
         return
-    if not is_live(url):
-        sys.exit(f"\n{url} is not live yet — push and let the site sync first.")
-
-    token, _ = fresh_token(load_env())
-    tweet_id = api("POST", TWEETS, token, {"text": text})["data"]["id"]
-    print(f"\nPosted: https://x.com/steledger/status/{tweet_id}")
+    for url in own_links(links):
+        if fetch(url)[0] != 200:
+            sys.exit(f"\n{url} is not live yet — push and let the site sync first.")
+    send(text, links, reply_to, "--pin" in sys.argv[1:])
 
 
 if __name__ == "__main__":

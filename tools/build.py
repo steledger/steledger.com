@@ -28,14 +28,15 @@ EXPLORER = "https://explorer.emercoin.com"
 # the old URL, but a published link should name where the code actually lives.
 SOURCE_REPO = "https://github.com/steledger/steledger-gateway"
 
-# The project's own accounts elsewhere: the footer links X, and both go into
-# `sameAs` so search engines and LLMs tie them to this site as one entity.
-X_URL = "https://x.com/steledger"
+# The project's own accounts elsewhere: the footer links Bluesky, and both go into
+# `sameAs` so search engines and LLMs tie them to this site as one entity. The X
+# account was dropped on 2026-12-23: X began demanding a face scan to keep using it.
+BSKY_URL = "https://bsky.app/profile/steledger.com"
 GITHUB_ORG = "https://github.com/steledger"
 
 # The project, not a company: there is no legal entity behind the site.
 PUBLISHER = {"@type": "Organization", "name": "Steledger", "url": SITE_URL + "/",
-             "sameAs": [X_URL, GITHUB_ORG]}
+             "sameAs": [BSKY_URL, GITHUB_ORG]}
 
 # The one live record the site offers as evidence. Re-write it on-chain before its
 # term lapses, then update the txid here and rebuild — a lapsed record on a page
